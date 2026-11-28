@@ -1222,6 +1222,7 @@ class CloudServer {
       ...(hasAttachments ? { defer_prompt: true } : {}),
       environment_id: optional(body.cloudEnvironmentId),
       surface,
+      vps: optional(body.cloudVps),
     }).catch((failure: unknown) => {
       if (!(failure instanceof CloudError)) throw failure;
       return failure.code === "no_cloud_thread"

@@ -22,7 +22,7 @@ import {
 } from "@cloudroom/shared-ui/tooltip";
 import { AddMachineDialog } from "@/components/dialogs/AddMachineDialog";
 import { MachineAccessControls } from "@/components/settings/MachineAccessSettings";
-import { ConnectVpsDialog, VpsMachineRow, useCloudVps } from "@/components/settings/VpsSettings";
+import { ConnectVpsDialog, VpsMachineRows, canConnectVps, useCloudVps } from "@/components/settings/VpsSettings";
 import { MacAccessControl } from "@/components/settings/CloudroomAccountSettings";
 import { OsTile, PlaceChip, osFromPlatform, type OsKind } from "@/components/machines/OsTile";
 import { getSettingsSectionRoutePath } from "@/components/settings/settings-sections";
@@ -411,7 +411,7 @@ export function MachinesSettingsSection() {
       {otherMacs.map((mac) => (
         <YourMacRow key={mac.handle} mac={mac} />
       ))}
-      <VpsMachineRow />
+      <VpsMachineRows />
       <CloudRow />
       <AddPlaceRow />
     </div>
@@ -558,7 +558,7 @@ function AddPlaceRow() {
       </>
     );
   }
-  const canAddVps = vps.isSuccess && !vps.data.connected;
+  const canAddVps = vps.isSuccess && canConnectVps(vps.data);
   return (
     <>
       <DropdownMenu>
@@ -588,7 +588,7 @@ function AddPlaceRow() {
             >
               <Icon name="Server" className="mt-0.5" aria-hidden />
               <span className="min-w-0">
-                <span className="block text-sm text-foreground">Connect a VPS</span>
+                <span className="block text-sm text-foreground">{vps.data?.connected ? "Connect another VPS" : "Connect a VPS"}</span>
                 <span className="block text-xs text-muted-foreground">
                   Run Cloud threads on your own server.
                 </span>
