@@ -212,6 +212,11 @@ export const createThreadRequestSchema = z
      */
     cloudSecrets: text.max(13_000).optional(),
     cloudAllowMac: onlyTrue,
+    /**
+     * Cloud only, with `cloudTarget` "vps": which of the account's VPSs, by the
+     * website's id. Omitted lets the website pick.
+     */
+    cloudVps: text.regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
     providerId: optionalText,
     origin: threadCreateOriginSchema,
     ...pluginOrigin,

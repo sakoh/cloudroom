@@ -232,6 +232,8 @@ export interface CloudCreate {
   pinned?: boolean;
   /** Set only while usage data is on: the website then counts the message as sent from this surface. */
   surface?: string;
+  /** With `target` "vps": which of the account's VPSs, by the website's id (ADR 0319). */
+  vps?: string;
 }
 
 export class SignedOutError extends Error {}

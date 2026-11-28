@@ -2,6 +2,7 @@ import { CALLER_TOKEN_HEADER, createCallerProofFetch } from "@cloudroom/config/c
 import { loadCliConfig, type CliConfig } from "@cloudroom/config/cli";
 import { createHostDaemonLocalClient, DEFAULT_HOST_DAEMON_LOCAL_BIND_HOST } from "@cloudroom/host-daemon-contract";
 import { pluginMutationResponseSchema, type PluginMutationResponse } from "./areas/extensions.js";
+import { cloudVpsLabel, cloudVpsList } from "./areas/cloudroom.js";
 import { createGuideArea } from "./areas/guide.js";
 import {
   DEFAULT_THREAD_WAIT_POLL_INTERVAL_MS,
@@ -105,6 +106,8 @@ export {
   pluginMutationResponseSchema,
   createBuiltinPlanCommandTextInput,
   createGuideArea,
+  cloudVpsLabel,
+  cloudVpsList,
   DEFAULT_THREAD_WAIT_POLL_INTERVAL_MS,
   DEFAULT_THREAD_WAIT_TIMEOUT_MS,
   retryConnectionReset,
