@@ -215,6 +215,11 @@ export const createThreadRequestSchema = z
     cloudAllowMac: onlyTrue,
     /** Per-thread MCP allowlist override (`all`, `none`, or `selected`). Omitted inherits the project's setting. */
     mcpConfig: mcpScopeSchema.nullable().optional(),
+    /**
+     * Cloud only, with `cloudTarget` "vps": which of the account's VPSs, by the
+     * website's id. Omitted lets the website pick.
+     */
+    cloudVps: text.regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
     providerId: optionalText,
     origin: threadCreateOriginSchema,
     ...pluginOrigin,

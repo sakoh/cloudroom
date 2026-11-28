@@ -85,6 +85,7 @@ export function CloudStatusNotices({
     data?.vps || data?.move ? (
       <VpsThreadNotice
         threadId={threadId}
+        vpsId={data.vpsId}
         move={data.move}
         outOfMemory={data.outOfMemory}
       />

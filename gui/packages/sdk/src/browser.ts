@@ -53,4 +53,5 @@ export type {
   RoomSdkContext,
   RoomSdkTransport,
 };
+export { cloudVpsLabel, cloudVpsList } from "./areas/cloudroom.js";
 export type * from "./public-types.js";

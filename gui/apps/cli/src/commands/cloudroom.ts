@@ -10,7 +10,7 @@ import { createCliRoomSdk } from "../client.js";
 import { resolveContextThreadId } from "../context-env.js";
 import { resolveLocalHostId } from "../daemon.js";
 import { CLOUD_CREDIT_LIMIT, FREE_THREAD_LIMIT, cloudStartWait, outputJson, requireThreadIdOrSelf, type JsonOutputOptions } from "./helpers.js";
-import { VPS_HINT_TIMEOUT_MS, vpsDiskLine } from "./machine.js";
+import { VPS_HINT_TIMEOUT_MS, connectedVpses, vpsDiskLine } from "./machine.js";
 
 /** VM paths may start with ~ (the agent home); everything else stays literal. */
 function quote(path: string): string {
@@ -537,7 +537,7 @@ export function registerCloudCommands(program: Command, getUrl: () => string): v
       createCliRoomSdk(getUrl()).cloudroom.status(),
       createCliRoomSdk(getUrl(), VPS_HINT_TIMEOUT_MS).cloudroom.vps().then((found) => (found.connected ? found : null), () => null),
     ]);
-    if (!outputJson(options, { ...status, vps })) console.log(`${status.account?.email ?? "Signed out"}\n${status.signingIn ? "Waiting for browser confirmation" : status.ready ? "Cloud connected" : status.error ?? "Cloud unavailable"}${status.signInError ? `\n${status.signInError}` : ""}${status.previews?.explained && status.previews.state === "offline" && status.previews.message ? `\n${COMPUTER_TITLE} access and previews can't connect: ${status.previews.message}` : ""}${vps ? `\n${vpsDiskLine(vps)}` : ""}`);
+    if (!outputJson(options, { ...status, vps })) console.log(`${status.account?.email ?? "Signed out"}\n${status.signingIn ? "Waiting for browser confirmation" : status.ready ? "Cloud connected" : status.error ?? "Cloud unavailable"}${status.signInError ? `\n${status.signInError}` : ""}${status.previews?.explained && status.previews.state === "offline" && status.previews.message ? `\n${COMPUTER_TITLE} access and previews can't connect: ${status.previews.message}` : ""}${connectedVpses(vps).map((entry) => `\n${vpsDiskLine(entry)}`).join("")}`);
     if (!options.json) {
       if (status.cloudLimit?.kind === "threads") console.log(FREE_THREAD_LIMIT);
       else if (status.cloudLimit?.kind === "credits") console.log(CLOUD_CREDIT_LIMIT);
