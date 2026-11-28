@@ -152,12 +152,8 @@ export interface EnvironmentPickerUIProps {
     environment?: CloudEnvironmentChoice | null;
     /** Null picks Default. The typed `/cloud` command passes nothing, which keeps the environment. */
     onSelect: (environmentId?: string | null) => void;
-    vps?: {
-      selected: boolean;
-      busy: boolean;
-      description: string;
-      onSelect: () => void;
-    };
+    /** The account's own VPSs (ADR 0319), each its own choice. */
+    vpses?: { id: string; label: string; selected: boolean; busy: boolean; description: string; onSelect: () => void }[];
     onAddMachine?: () => void;
   };
   onRequestMachineSetup?: (host: Host) => void;
@@ -291,10 +287,11 @@ function resolveSelectedEnvironment(args: {
       usePlaceIcon: true,
     };
   }
-  if (cloud?.vps?.selected) {
+  const pickedVps = cloud?.vpses?.find((vps) => vps.selected);
+  if (pickedVps) {
     return {
-      modeLabel: "VPS",
-      compactModeLabel: "VPS",
+      modeLabel: pickedVps.label,
+      compactModeLabel: pickedVps.label,
       icon: "Server",
       usePlaceIcon: true,
     };
@@ -487,7 +484,10 @@ export function EnvironmentPickerUI({
     : undefined;
 
   const scope: SelectionScope = {
-    value: cloud?.selected || cloud?.vps?.selected ? "" : value,
+    value:
+      cloud?.selected || cloud?.vpses?.some((vps) => vps.selected)
+        ? ""
+        : value,
     selectedProviderHostId,
     providersByHostId,
     inputsControlProviderIds,
@@ -623,20 +623,21 @@ export function EnvironmentPickerUI({
               }}
             />
           ))}
-          {cloud.vps ? (
+          {cloud.vpses?.map((vps) => (
             <EnvironmentMenuItem
-              value="cloud:vps"
-              label="VPS"
+              key={vps.id || "vps"}
+              value={`cloud:vps:${vps.id}`}
+              label={vps.label}
               icon="Server"
-              selected={cloud.vps.selected}
-              description={cloud.vps.description}
+              selected={vps.selected}
+              description={vps.description}
               compact={isCompactViewport}
               onSelect={() => {
-                cloud.vps?.onSelect();
+                vps.onSelect();
                 closeMenu();
               }}
             />
-          ) : null}
+          ))}
           {cloud.onAddMachine ? (
             <EnvironmentMenuItem
               value="cloud:add-machine"

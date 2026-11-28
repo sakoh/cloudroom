@@ -5,6 +5,7 @@ import { Icon } from "@cloudroom/shared-ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@cloudroom/shared-ui/popover";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { useCloudVps } from "@/components/settings/VpsSettings";
+import { cloudVpsLabel, cloudVpsList } from "@cloudroom/sdk/browser";
 import { fetchWithAppSurface } from "@/lib/app-surface";
 
 const gb = (bytes: number) => Number((bytes / 1024 ** 3).toFixed(1));
@@ -40,9 +41,12 @@ function MoveButton({ threadId, primary = false }: { threadId: string; primary?:
   );
 }
 
-export function VpsThreadNotice({ threadId, move, outOfMemory }: { threadId: string; move: "moving" | "failed" | null; outOfMemory: boolean }) {
-  const vps = useCloudVps({ poll: 30_000 });
-  const critical = vps.data?.critical ?? null;
+/** `vpsId`: the VPS the thread runs on, when the website says. Without it, the account's only VPS. */
+export function VpsThreadNotice({ threadId, vpsId, move, outOfMemory }: { threadId: string; vpsId: string | null; move: "moving" | "failed" | null; outOfMemory: boolean }) {
+  const status = useCloudVps({ poll: 30_000 });
+  const all = cloudVpsList(status.data);
+  const vps = all.find((entry) => entry.id === vpsId) ?? (all.length === 1 ? all[0]! : null);
+  const critical = vps?.critical ?? null;
   const shown = outOfMemory ? "memory-out" : move === "failed" ? "move-failed" : critical ? critical.kind : null;
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (dismissed && dismissed !== shown) setDismissed(null);
@@ -57,12 +61,12 @@ export function VpsThreadNotice({ threadId, move, outOfMemory }: { threadId: str
   }
   if (!shown || dismissed === shown) return null;
   if (outOfMemory) {
-    const health = vps.data?.health;
+    const health = vps?.health;
     return (
       <PromptStackCard ariaLabel="Your VPS ran out of memory" className="space-y-2 border-destructive/40 p-3 text-xs">
         <p className="flex items-center gap-2 text-sm font-medium"><Icon name="AlertCircle" className="size-4 shrink-0 text-destructive" aria-hidden />The agent stopped: your VPS ran out of memory</p>
         <p className="pl-6 text-muted-foreground">
-          {health ? `${health.running} ${health.running === 1 ? "agent was" : "agents were"} running on ${vps.data?.name?.split(".")[0] ?? "your VPS"} with ${gb(health.memory.total)} GB of memory. ` : ""}Your work is saved.
+          {health ? `${health.running} ${health.running === 1 ? "agent was" : "agents were"} running on ${vps ? cloudVpsLabel(vps) : "your VPS"} with ${gb(health.memory.total)} GB of memory. ` : ""}Your work is saved.
         </p>
         <div className="flex gap-1.5 pl-6">
           <MoveButton threadId={threadId} primary />
