@@ -102,11 +102,13 @@ worktree` only; a provider takes its branch through `--environment-inputs`.
   machine selector with an existing environment ID, which already owns its
   machine.
 - A connected VPS also appears in the text `room-cli machine list` output.
-  Inspect it with `room-cli machine show vps` (or its hostname or short name),
-  with optional `--json`. Native machines take precedence over matching VPS names.
+  An account can connect several VPSs, each listed by the name the user gave it.
+  Inspect one with `room-cli machine show <name>` (or its hostname or short name;
+  `vps` works when there is only one), with optional `--json`. Native machines
+  take precedence over matching VPS names.
   `machine list --json` stays a native-host list. Start VPS threads from the app's
   new-thread picker; `thread spawn --machine vps` is not supported yet.
-  `room-cli cloud status` shows it too (`vps` in `--json`, null without one):
+  `room-cli cloud status` shows each one too (`vps` in `--json`, null without one; its `vpses` lists them all):
   `health.disk` is the whole VPS's disk, shared by all its threads. Over 95% CPU,
   85% memory or 90% disk, `busy` names the limit and new threads start in Cloud,
   or fail while `fallback` is false.

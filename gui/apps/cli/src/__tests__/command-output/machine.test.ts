@@ -284,6 +284,30 @@ describe("room-cli machine command output", () => {
     },
   );
 
+  it("room-cli lists each of several VPSs by name and shows one by its name or hostname", async () => {
+    const berlin = { id: "v1", name: "Hetzner Berlin", hostname: "srv1.example.cloud", useForCloud: true, fallback: true, busy: null, health: { running: 2 } };
+    const spare = { id: "v2", name: null, hostname: "srv2.example.cloud", useForCloud: false, fallback: false, busy: null, health: null };
+    const status = { connected: true, ...berlin, vpses: [berlin, spare] };
+    stubServerApi({ "v1.hosts.$get": vi.fn(async () => hosts) });
+    vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json(status));
+
+    await runCommand(["machine", "list"], register);
+    expect(collectLogPayloads(vi.mocked(console.log)).slice(-2)).toEqual([
+      "VPS: Hetzner Berlin (online, 2 agents running). Start threads on it from the app's new-thread picker; `room-cli machine show 'Hetzner Berlin'` shows it.",
+      "VPS: srv2.example.cloud (offline). Start threads on it from the app's new-thread picker; `room-cli machine show srv2` shows it.",
+    ]);
+
+    for (const [target, expected] of [["hetzner berlin", berlin], ["srv2", spare], ["srv1.example.cloud", berlin]] as const) {
+      vi.mocked(console.log).mockClear();
+      await runCommand(["machine", "show", target, "--json"], register);
+      expect(JSON.parse(collectLogPayloads(vi.mocked(console.log))[0]!)).toEqual(expected);
+    }
+
+    vi.mocked(console.error).mockClear();
+    await expect(runCommand(["machine", "show", "vps"], register)).rejects.toThrow("process.exit:1");
+    expect(collectLogPayloads(vi.mocked(console.error))).toEqual(["Error: 2 VPSs are connected: Hetzner Berlin, srv2. Name the one to show."]);
+  });
+
   it("room-cli cloud status shows the VPS's disk and why it takes no new threads (#1512)", async () => {
     const disk = { used: 91 * 1024 ** 3, total: 100 * 1024 ** 3 };
     const vps = {

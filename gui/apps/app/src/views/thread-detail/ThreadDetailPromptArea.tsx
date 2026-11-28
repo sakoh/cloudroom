@@ -2440,7 +2440,7 @@ export function ThreadDetailPromptArea({
   const cloudRestore = cloudError ? null : cloudState.data?.restore ?? null;
   const cloudWaiting = cloudError || cloudRestore ? null : cloudState.data?.waiting ?? null;
   const cloudReconnecting = Boolean(cloudWaiting) || (!cloudRestore && cloudReconnectingNow && cloudReconnectingLong);
-  const vpsNotice = cloudState.data?.vps || cloudState.data?.move ? <VpsThreadNotice threadId={thread.id} move={cloudState.data.move} outOfMemory={cloudState.data.outOfMemory} /> : null;
+  const vpsNotice = cloudState.data?.vps || cloudState.data?.move ? <VpsThreadNotice threadId={thread.id} vpsId={cloudState.data.vpsId} move={cloudState.data.move} outOfMemory={cloudState.data.outOfMemory} /> : null;
   const cloudLimitNotice = isCloud && !shouldHideComposer ? cloudState.data?.usageLimit ? null : cloudState.data?.disk ? <><CloudDiskNotice threadId={thread.id} disk={cloudState.data.disk} vps={cloudState.data.vps} />{vpsNotice}</> : vpsNotice : null;
   const cloudFixPrompt = cloudError || cloudState.data?.failedStart ? cloudThreadFixPrompt(thread.id, thread.providerId, cloudError) : null;
   const cloudStatusKey = `${thread.id}|${cloudState.data?.failedStart ? "failed" : ""}|${cloudError ?? ""}`;

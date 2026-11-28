@@ -124,6 +124,7 @@ export class CloudMessaging {
       disk: entry?.disk ?? null,
       awake: !sandbox || this.rt.sandboxes.isAwake(sandbox ?? ""),
       vps: this.rt.sandboxes.onVps(sandbox ?? ""),
+      vpsId: this.rt.sandboxes.vpsOf(sandbox ?? ""),
       move: this.rt.sandboxes.moveState(sandbox ?? ""),
       waiting: this.rt.sandboxes.waitNotice(sandbox ?? ""),
       restore: this.rt.sandboxes.restoreState(sandbox ?? ""),
@@ -247,7 +248,7 @@ export class CloudMessaging {
       });
     }
     if (created && sandbox) {
-      this.rt.sandboxes.firstWakeHints(thread.id, { ...(request.cloudTarget ? { target: request.cloudTarget } : {}), ...(request.cloudEnvironmentId ? { environment_id: request.cloudEnvironmentId } : {}), launch: request.origin, ...(request.launcherThreadId ? { launcher: request.launcherThreadId } : {}), harness: thread.providerId });
+      this.rt.sandboxes.firstWakeHints(thread.id, { ...(request.cloudTarget ? { target: request.cloudTarget } : {}), ...(request.cloudTarget === "vps" && request.cloudVps ? { vps: request.cloudVps } : {}), ...(request.cloudEnvironmentId ? { environment_id: request.cloudEnvironmentId } : {}), launch: request.origin, ...(request.launcherThreadId ? { launcher: request.launcherThreadId } : {}), harness: thread.providerId });
     }
     this.rt.notify(thread.id, ["client/turn/requested", "system/thread-provisioning"]);
     void this.statusPreviews.selectOnboardingProject(project.id).catch(() => {});

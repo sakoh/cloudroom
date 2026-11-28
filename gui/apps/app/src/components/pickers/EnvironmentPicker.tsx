@@ -93,7 +93,8 @@ export interface EnvironmentPickerUIProps {
     unavailableReason: string | null;
     note?: string;
     onSelect: () => void;
-    vps?: { selected: boolean; busy: boolean; description: string; onSelect: () => void };
+    /** The account's own VPSs (ADR 0319), each its own choice. */
+    vpses?: { id: string; label: string; selected: boolean; busy: boolean; description: string; onSelect: () => void }[];
     onAddMachine?: () => void;
   };
   onRequestMachineSetup?: (host: Host) => void;
@@ -305,8 +306,9 @@ export function EnvironmentPickerUI({
         usePlaceIcon: true,
       };
     }
-    if (cloud?.vps?.selected) {
-      return { modeLabel: "VPS", compactModeLabel: "VPS", icon: "Server", usePlaceIcon: true };
+    const pickedVps = cloud?.vpses?.find((vps) => vps.selected);
+    if (pickedVps) {
+      return { modeLabel: pickedVps.label, compactModeLabel: pickedVps.label, icon: "Server", usePlaceIcon: true };
     }
     if (
       cloud &&
@@ -537,7 +539,7 @@ export function EnvironmentPickerUI({
                     <MachineGroupedEnvironmentOptions
                       machines={availableMachines}
                       sources={sources}
-                      value={cloud.selected || cloud.vps?.selected ? "" : value}
+                      value={cloud.selected || cloud.vpses?.some((vps) => vps.selected) ? "" : value}
                       onRequestMachineSetup={
                         onRequestMachineSetup ? requestMachineSetup : undefined
                       }
@@ -604,7 +606,7 @@ export function EnvironmentPickerUI({
                                 icon={presentation.icon}
                                 selected={
                                   !cloud.selected &&
-                                  !cloud.vps?.selected &&
+                                  !cloud.vpses?.some((vps) => vps.selected) &&
                                   providerValueSelected(value, provider) &&
                                   selectedProviderHostId === hostId
                                 }
@@ -630,19 +632,20 @@ export function EnvironmentPickerUI({
                         handleOpenChange(false);
                       }}
                     />
-                    {cloud.vps ? (
+                    {cloud.vpses?.map((vps) => (
                       <EnvironmentMenuItem
-                        value="cloud:vps"
-                        label="VPS"
+                        key={vps.id || "vps"}
+                        value={`cloud:vps:${vps.id}`}
+                        label={vps.label}
                         icon="Server"
-                        selected={cloud.vps.selected}
-                        description={cloud.vps.description}
+                        selected={vps.selected}
+                        description={vps.description}
                         onSelect={() => {
-                          cloud.vps?.onSelect();
+                          vps.onSelect();
                           handleOpenChange(false);
                         }}
                       />
-                    ) : null}
+                    ))}
                     {cloud.onAddMachine ? (
                       <EnvironmentMenuItem
                         value="cloud:add-machine"

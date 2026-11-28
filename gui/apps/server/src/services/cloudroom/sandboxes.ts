@@ -32,6 +32,8 @@ const viewSchema = z.object({
   startup: z.object({ source: z.enum(["spare", "image", "template", "backup", "resume", "restart", "reuse"]), duration_ms: z.number().nonnegative() }).optional().catch(undefined),
   /** The sandbox runs on the user's own VPS (ADR 0319). */
   vps: z.boolean().optional(),
+  /** Which of the account's VPSs, by the website's id. Websites that keep one VPS per account don't say. */
+  vps_id: z.string().optional().catch(undefined),
 });
 type View = z.infer<typeof viewSchema>;
 // Threads the website started (ADR 0239, 0267): `source` is the automation's own Cloud thread or the thread that
@@ -71,7 +73,15 @@ export type SandboxTrigger = "app_launch" | "app_activity" | "composer" | "threa
 /** Why a sleeping thread wakes before any work is sent: the user opened it or started typing (ADR 0176), or its work
  *  leaves Cloud (`teleport_local`: Teleport to Local, Copy to Mac, Fork to Local), which may pass the credit limit once a day. */
 export type SandboxWakeTrigger = Extract<SandboxTrigger, "thread_typing" | "thread_view" | "teleport_local">;
-type FirstWake = { target?: "vps" | "cloud"; launch?: ThreadCreateOrigin; launcher?: string; harness?: string; environment_id?: string | null };
+/** `vps`: which of the account's VPSs, by the website's id, when `target` is "vps" and the user picked one. */
+type FirstWake = { target?: "vps" | "cloud"; vps?: string; launch?: ThreadCreateOrigin; launcher?: string; harness?: string; environment_id?: string | null };
+/** What the app may ask the website about the account's VPSs (ADR 0319). `vps` picks one by id. */
+export type VpsRequest =
+  | { action: "status" }
+  | { action: "code"; name?: string | undefined }
+  | { action: "disconnect"; vps?: string | undefined }
+  | { action: "settings"; vps?: string | undefined; useForCloud?: boolean | undefined; fallback?: boolean | undefined }
+  | { action: "rename"; vps: string; name: string };
 /** Logins the website keeps for every sandbox of an account (ADR 0145). */
 export type SandboxLogin = "claude" | "codex" | "pi" | "github" | "cursor" | "opencode" | "mcp" | "hermes" | "devin" | "kimi" | "antigravity" | "openclaw" | "agent-zero";
 /** GitHub projects also name their repository and cloud folder, so the website can build a template. */
@@ -1315,6 +1325,8 @@ export class SandboxDirectory {
     this.views.set(view.thread, view);
     if (known) {
       this.placed.set(view.thread, view.vps === true);
+      if (view.vps && view.vps_id) this.placedOn.set(view.thread, view.vps_id);
+      else this.placedOn.delete(view.thread);
       this.forgotten.delete(view.thread);
       this.recheckedAt.delete(view.thread);
     }
@@ -1771,6 +1783,9 @@ export class SandboxDirectory {
 
   /** Whether each thread runs on the user's own VPS (ADR 0319), from the website's last answer about it. */
   private placed = new Map<string, boolean>();
+  private placedOn = new Map<string, string>();
+  /** Which VPS the thread runs on, by the website's id, from its last answer. Null in Cloud, or when it didn't say. */
+  vpsOf(thread: string): string | null { return this.placedOn.get(thread) ?? null; }
   private readonly lookedUp = new Set<string>();
   onVps(thread: string): boolean {
     const known = this.placed.get(thread);
@@ -1985,10 +2000,11 @@ export class SandboxDirectory {
     return this.call(body.action === "get" ? { ...body, environments: true } : body, "thread-access");
   }
 
-  /** The user's own VPS (ADR 0319): status with live health, a pairing code, the two switches, or disconnect. */
-  async vps(body: { action: "status" | "code" | "disconnect" } | { action: "settings"; useForCloud?: boolean; fallback?: boolean }): Promise<unknown> {
+  /** The user's own VPSs (ADR 0319): status with live health, a pairing code, the two switches, a name, or disconnect.
+   *  A disconnect may leave others, so the next status says whether any is still connected. */
+  async vps(body: VpsRequest): Promise<unknown> {
     const value = await this.call(body, "vps");
-    if (body.action === "disconnect") this.vpsConnected = false;
+    if (body.action === "disconnect" && !body.vps) this.vpsConnected = false;
     else if (typeof (value as { connected?: unknown }).connected === "boolean") this.vpsConnected = (value as { connected: boolean }).connected;
     return value;
   }

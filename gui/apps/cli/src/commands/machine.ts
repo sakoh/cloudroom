@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { jsonValueSchema, type Host, type JsonValue } from "@cloudroom/domain";
-import type { CloudVps } from "@cloudroom/sdk/node";
+import { cloudVpsLabel, cloudVpsList, type CloudVps, type CloudVpsMachine } from "@cloudroom/sdk/node";
 import { action, CliExitError } from "../action.js";
 import { CLI_READ_TIMEOUT_MS, createCliRoomSdk } from "../client.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
@@ -122,7 +122,7 @@ export function formatMachineLastSeen(
   return `${Math.floor(delta / 86_400_000)}d ago`;
 }
 
-function formatVpsStatus(vps: CloudVps): string {
+function formatVpsStatus(vps: Pick<CloudVpsMachine, "health" | "busy">): string {
   if (!vps.health) return "offline";
   if (vps.busy) return `busy: ${vps.busy}`;
   const count = vps.health.running;
@@ -130,7 +130,7 @@ function formatVpsStatus(vps: CloudVps): string {
 }
 
 // Report whole-disk usage and explain VPS busy thresholds / Cloud fallback behavior (#1512).
-export function vpsDiskLine(vps: CloudVps): string {
+export function vpsDiskLine(vps: CloudVps | CloudVpsMachine): string {
   const gigabyte = 1024 ** 3;
   const disk = vps.health?.disk;
   const diskSuffix = disk
@@ -142,14 +142,33 @@ export function vpsDiskLine(vps: CloudVps): string {
   const busySuffix = vps.busy
     ? ` Over 95% CPU, 85% memory or 90% disk, it takes no new threads: they ${fallbackNote}.`
     : "";
-  return `VPS: ${vps.name ?? "your VPS"} (${formatVpsStatus(vps)})${diskSuffix}.${busySuffix}`;
+  return `VPS: ${vpsName(vps)} (${formatVpsStatus(vps)})${diskSuffix}.${busySuffix}`;
 }
+
+/** The name the CLI prints for a VPS: its own name, else its hostname. */
+function vpsName(vps: CloudVps | CloudVpsMachine): string {
+  return vps.name ?? ("hostname" in vps ? vps.hostname : null) ?? "your VPS";
+}
+
+/** A name as one shell word, quoted only when it needs to be. */
+function shellWord(value: string): string {
+  return /^[\w.@%+=:,/-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** Every VPS on the account, from the website's status (ADR 0319). */
+export function connectedVpses(status: CloudVps | null): CloudVpsMachine[] {
+  return cloudVpsList(status);
+}
+
+/** A native machine, or one of the account's connected VPSs (ADR 0319) when `target` names it (its name, hostname,
+ *  short name or id, or `vps` when there is one) and no native machine does, so native machines keep their names.
+ *  From websites with one VPS, `vps` is their whole answer, as before. */
 
 async function resolveNativeOrVps(
   serverUrl: string,
   target: string,
 ): Promise<
-  { hostId: string; vps?: never } | { hostId?: never; vps: CloudVps }
+  { hostId: string; vps?: never } | { hostId?: never; vps: CloudVps | CloudVpsMachine }
 > {
   const sdk = createCliRoomSdk(serverUrl, CLI_READ_TIMEOUT_MS);
   const needle = target.trim();
@@ -173,9 +192,24 @@ async function resolveNativeOrVps(
     return { hostId: resolveMachineId(hosts, needle) };
   }
 
-  const aliases = ["vps", vps.name, vps.name?.split(".")[0]];
-  if (aliases.some((alias) => alias?.toLowerCase() === lower)) {
-    return { vps };
+  if (!Array.isArray(vps.vpses)) {
+    const aliases = ["vps", vps.name, vps.name?.split(".")[0]];
+    if (aliases.some((alias) => alias?.toLowerCase() === lower)) {
+      return { vps };
+    }
+    return { hostId: resolveMachineId(hosts, needle) };
+  }
+  const all = cloudVpsList(vps);
+  const found = all.find((entry) =>
+    [entry.id, entry.name, entry.hostname, entry.hostname?.split(".")[0], cloudVpsLabel(entry)]
+      .some((alias) => alias?.toLowerCase() === lower),
+  );
+  if (found) return { vps: found };
+  if (explicitlyVps && all.length === 1) return { vps: all[0]! };
+  if (explicitlyVps) {
+    throw new Error(
+      `${all.length} VPSs are connected: ${all.map(cloudVpsLabel).join(", ")}. Name the one to show.`,
+    );
   }
   return { hostId: resolveMachineId(hosts, needle) };
 }
@@ -430,10 +464,11 @@ export function registerMachineCommands(
         const hosts = selectMachines(allHosts, opts.all ? "all" : "persistent");
         if (outputJson(opts, hosts)) return;
         if (hosts.length > 0) renderMachineTable(hosts);
-        else if (!vps?.connected) console.log("No machines found");
-        if (vps?.connected) {
+        const vpses = connectedVpses(vps);
+        if (hosts.length === 0 && vpses.length === 0) console.log("No machines found");
+        for (const entry of vpses) {
           console.log(
-            `VPS: ${vps.name ?? "your VPS"} (${formatVpsStatus(vps)}). Start threads on it from the app's new-thread picker; \`room-cli machine show vps\` shows it.`,
+            `VPS: ${vpsName(entry)} (${formatVpsStatus(entry)}). Start threads on it from the app's new-thread picker; \`room-cli machine show ${vpses.length > 1 ? shellWord(cloudVpsLabel(entry)) : "vps"}\` shows it.`,
           );
         }
       }),
