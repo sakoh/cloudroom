@@ -110,8 +110,11 @@ import {
 import { usePromptBoxMachinePreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
 import { agentExecutionTarget, saveNewThreadMachine, saveStartedMachine, startingExecutionTarget } from "@/hooks/useStartingMachine";
 import { useCloudVps, vpsSummary } from "@/components/settings/VpsSettings";
+import { cloudVpsLabel, cloudVpsList } from "@cloudroom/sdk/browser";
 
 const CLOUD_TARGET_KEY = "cloudroom.cloudTarget";
+/** The VPS last picked for a new thread, by the website's id, when the account has several (ADR 0319). */
+const CLOUD_VPS_KEY = "cloudroom.cloudVps";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
 import type { ExecutionPermissionConfig } from "@/components/promptbox/ExecutionControls";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
@@ -246,6 +249,8 @@ export interface NewThreadComposerSubmission extends NewThreadRequest {
   cloudEnvironmentId?: string | null;
   /** Start without `reasoningLevel`, so Pi uses the model's own effort (a self-hosted Core's own Pi model). */
   modelDefaultReasoning?: true;
+  /** With `cloudTarget` "vps": which of the account's VPSs, by the website's id. */
+  cloudVps?: string;
 }
 
 export interface NewThreadComposerProps {
@@ -629,12 +634,20 @@ export function NewThreadComposer({
     const saved = withLocalStorage((s) => s.getItem(CLOUD_TARGET_KEY), null);
     return saved === "vps" || saved === "cloud" ? saved : null;
   });
-  const wantedCloudTarget = !vpsConnected ? "cloud" : cloudTarget ?? (vps.data?.useForCloud ? "vps" : "cloud");
-  const vpsBusy = vpsConnected && (vps.data?.health === null || vps.data?.busy != null);
-  const landsOnVps = wantedCloudTarget === "vps" && !(vpsBusy && vps.data?.fallback);
-  const pickCloudTarget = (target: "vps" | "cloud") => {
+  const vpses = useMemo(() => cloudVpsList(vps.data), [vps.data]);
+  const [cloudVpsId, setCloudVpsId] = useState<string | null>(() => localStorage.getItem(CLOUD_VPS_KEY));
+  // The VPS a new thread goes to: the one last picked, else the one set to take new Cloud threads, else the first.
+  const pickedVps = vpses.find((entry) => entry.id === cloudVpsId) ?? vpses.find((entry) => entry.useForCloud) ?? vpses[0] ?? null;
+  const wantedCloudTarget = !vpsConnected || !pickedVps ? "cloud" : cloudTarget ?? (vpses.some((entry) => entry.useForCloud) ? "vps" : "cloud");
+  const vpsBusy = pickedVps !== null && (pickedVps.health === null || pickedVps.busy != null);
+  const landsOnVps = wantedCloudTarget === "vps" && !(vpsBusy && pickedVps?.fallback);
+  const pickCloudTarget = (target: "vps" | "cloud", vpsId?: string) => {
     setCloudTarget(target);
     localStorage.setItem(CLOUD_TARGET_KEY, target);
+    if (vpsId !== undefined) {
+      setCloudVpsId(vpsId);
+      localStorage.setItem(CLOUD_VPS_KEY, vpsId);
+    }
   };
   const [cloudBranch, setCloudBranch] = useState<{
     projectId: string | null;
@@ -1964,7 +1977,7 @@ export function NewThreadComposer({
         reasoningLevel,
         permissionMode: executionTarget === "cloud" ? "full" : permissionMode,
         ...(executionTarget === "cloud"
-          ? { executionTarget, serviceTier: cloudFastSupported && threadTier ? threadTier : "default", ...(reasoningLevelIsModelDefault ? { modelDefaultReasoning: true as const } : {}), ...(cloudBaseBranch ? { baseBranch: cloudBaseBranch } : {}), ...(vpsConnected ? { cloudTarget: wantedCloudTarget } : {}), ...(cloudEnvironmentId ? { cloudEnvironmentId } : {}) }
+          ? { executionTarget, serviceTier: cloudFastSupported && threadTier ? threadTier : "default", ...(reasoningLevelIsModelDefault ? { modelDefaultReasoning: true as const } : {}), ...(cloudBaseBranch ? { baseBranch: cloudBaseBranch } : {}), ...(vpsConnected ? { cloudTarget: wantedCloudTarget } : {}), ...(wantedCloudTarget === "vps" && pickedVps?.id ? { cloudVps: pickedVps.id } : {}), ...(cloudEnvironmentId ? { cloudEnvironmentId } : {}) }
           : supportsServiceTier && serviceTier
             ? { serviceTier }
             : {}),
@@ -2049,6 +2062,7 @@ export function NewThreadComposer({
       cloudEnvironmentId,
       vpsConnected,
       wantedCloudTarget,
+      pickedVps?.id,
       seededMachine,
       pickedLocal,
       storedExecutionTarget,
@@ -2182,19 +2196,25 @@ export function NewThreadComposer({
                     else setCloudTarget("cloud");
                   }
                 },
-                ...(vpsConnected && vps.data
+                ...(vpsConnected && vpses.length > 0
                   ? {
-                      vps: {
-                        selected: executionTarget === "cloud" && landsOnVps,
-                        busy: vpsBusy,
-                        description: vpsBusy
-                          ? `${vpsSummary(vps.data)}. ${vps.data.fallback ? "New threads start in Cloud until it frees up." : "Pick Cloud, or turn on \"Use Cloud when it's busy\"."}`
-                          : `${vps.data.name?.split(".")[0] ?? "VPS"} · ${vpsSummary(vps.data)}`,
-                        onSelect: () => {
-                          selectCloudTarget();
-                          pickCloudTarget("vps");
-                        },
-                      },
+                      vpses: vpses.map((entry) => {
+                        const busy = entry.health === null || entry.busy != null;
+                        return {
+                          id: entry.id,
+                          // One VPS keeps its plain "VPS" label; several are told apart by name.
+                          label: vpses.length > 1 ? cloudVpsLabel(entry) : "VPS",
+                          selected: executionTarget === "cloud" && landsOnVps && entry === pickedVps,
+                          busy,
+                          description: busy
+                            ? `${vpsSummary(entry)}. ${entry.fallback ? "New threads start in Cloud until it frees up." : "Pick Cloud, or turn on \"Use Cloud when it's busy\"."}`
+                            : vpses.length > 1 ? vpsSummary(entry) : `${cloudVpsLabel(entry)} · ${vpsSummary(entry)}`,
+                          onSelect: () => {
+                            selectCloudTarget();
+                            pickCloudTarget("vps", entry.id);
+                          },
+                        };
+                      }),
                     }
                   : {}),
                 onAddMachine: () => navigate(getSettingsRoutePath("machines")),
@@ -2280,10 +2300,10 @@ export function NewThreadComposer({
                   setUserPickedEnvironment({ target: "local" });
                 }}
               />
-            ) : <>{executionTarget === "cloud" && wantedCloudTarget === "vps" && !landsOnVps && vps.data ? (
+            ) : <>{executionTarget === "cloud" && wantedCloudTarget === "vps" && !landsOnVps && pickedVps ? (
               <p className="flex items-center gap-1.5 px-3.5 pt-1.5 text-xs text-muted-foreground">
                 <Icon name="AlertTriangle" className="size-3.5 shrink-0 text-warning-text" aria-hidden />
-                {vps.data.health ? `Your VPS is busy (${vps.data.busy}), so this thread starts in Cloud.` : "Your VPS is offline, so this thread starts in Cloud."}
+                {`${vpses.length > 1 ? cloudVpsLabel(pickedVps) : "Your VPS"} is ${pickedVps.health ? `busy (${pickedVps.busy})` : "offline"}, so this thread starts in Cloud.`}
               </p>
             ) : null}{agyState !== "ready" && cloudBlockedReason === null ? <AntigravityCloudLogin state={agyState} /> : <OneClickScans fallback={<FreePlanTip />} />}</>,
             banner:
@@ -2484,8 +2504,8 @@ export function NewThreadComposer({
       gitlabProject,
       cloudBaseBranch,
       cloudEnvironmentId,
-      vps.data,
-      vpsBusy,
+      vpses,
+      pickedVps,
       vpsConnected,
       landsOnVps,
       wantedCloudTarget,

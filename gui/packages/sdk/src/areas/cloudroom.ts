@@ -213,9 +213,6 @@ export type AutoDeleteSetting = { days: AutoDeleteDays; kept: number | null; pla
 /** What Cloud agents may do with the user's other threads, outside their own thread tree (ADR 0286). */
 export type ThreadAccessLevel = "off" | "read" | "full";
 
-/** The user's own VPS for Cloud threads (ADR 0319). `health` is live, null while the VPS is offline; `busy` names what
- *  is over its limit, when new threads would go to Cloud instead. `critical`: memory or disk so full that its threads
- *  may break, so the app offers to move them to Cloud. */
 export type CloudroomUncensoredStatus = {
   eligible: boolean;
   accepted: boolean;
@@ -290,14 +287,44 @@ export interface LocalModelsSnapshot {
   download: LocalModelDownloadSnapshot;
 }
 
-export type CloudVps = {
-  connected: boolean; name: string | null; useForCloud: boolean; fallback: boolean; busy: string | null;
+/** One of the user's own VPSs for Cloud threads (ADR 0319). `id` is the website's, "" from websites that keep one VPS
+ *  per account. `name` is the name the user gave it, and `hostname` the server's own; websites that keep one VPS send
+ *  no `hostname` and put the hostname in `name`. `health` is live, null while the VPS is offline;
+ *  `busy` names what is over its limit, when new threads would go to Cloud instead. `critical`: memory or disk so full
+ *  that its threads may break, so the app offers to move them to Cloud. `useForCloud`: new Cloud threads start here. */
+export type CloudVpsMachine = {
+  id: string; name: string | null; hostname?: string | null; useForCloud: boolean; fallback: boolean; busy: string | null;
   /** The live health check's answer; `connected` only means paired. Null when not paired, absent from older websites (#2025). */
   state?: "online" | "busy" | "unreachable" | null;
   critical?: { kind: "memory" | "disk"; used: number; total: number } | null;
   health: { cpu: number; memory: { used: number; total: number }; disk: { used: number; total: number }; running: number; os?: string | null } | null;
 };
-export type CloudVpsAction = { action: "code" } | { action: "disconnect" } | { action: "settings"; useForCloud?: boolean; fallback?: boolean };
+/** The account's VPSs. `vpses` lists them all, from websites that allow several; the other fields are the account's
+ *  first VPS, which is all older websites send. Read it with `cloudVpsList`. */
+export type CloudVps = Omit<CloudVpsMachine, "id"> & { connected: boolean; vpses?: CloudVpsMachine[] };
+/** `vps` picks one VPS by id; without it, older websites act on the account's only VPS. `name` on `code` names the
+ *  VPS that pairs with that code. */
+export type CloudVpsAction =
+  | { action: "code"; name?: string }
+  | { action: "disconnect"; vps?: string }
+  | { action: "settings"; vps?: string; useForCloud?: boolean; fallback?: boolean }
+  | { action: "rename"; vps: string; name: string };
+
+/** Every VPS on the account, from a status of either shape. */
+export function cloudVpsList(status: CloudVps | null | undefined): CloudVpsMachine[] {
+  if (!status?.connected) return [];
+  if (Array.isArray(status.vpses)) return status.vpses;
+  const { connected: _connected, vpses: _vpses, ...only } = status;
+  return [{ ...only, id: "" }];
+}
+
+/** A VPS's short name for lists and pickers: the name the user gave it, else its hostname's first label. */
+export function cloudVpsLabel(vps: Pick<CloudVpsMachine, "name" | "hostname">): string {
+  const named = "hostname" in vps ? vps.name?.trim() : null;
+  if (named) return named;
+  const host = ("hostname" in vps ? vps.hostname : vps.name)?.trim();
+  return host ? host.split(".")[0]! : "VPS";
+}
 
 /** An automation that runs in the cloud (ADR 0212): the website re-prompts a Cloud thread on a schedule. */
 export interface CloudAutomation {

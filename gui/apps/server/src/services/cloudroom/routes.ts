@@ -504,14 +504,19 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
     // A separate action, so an older website refuses it instead of raising the level.
     return context.json(await threadAccess({ action: isHumanClick(context) ? "set" : "lower", level }));
   });
-  // The user's own VPS (ADR 0319) lives on the website, which routes Cloud threads to it.
+  // The user's own VPSs (ADR 0319) live on the website, which routes Cloud threads to them.
+  const vpsIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+  const vpsNameSchema = z.string().trim().min(1).max(64);
   const vps = (body: Parameters<ReturnType<typeof cloudroom>["sandboxes"]["vps"]>[0]) => cloudroom(deps).sandboxes.vps(body).catch((error: unknown) => {
     throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_vps", error instanceof Error ? error.message : String(error));
   });
   app.get("/api/v1/cloudroom/account/vps", async (context) => context.json(await vps({ action: "status" })));
   app.post("/api/v1/cloudroom/account/vps", async (context) => context.json(await vps(z.discriminatedUnion("action", [
-    z.object({ action: z.enum(["code", "disconnect"]) }).strict(),
-    z.object({ action: z.literal("settings"), useForCloud: z.boolean().optional(), fallback: z.boolean().optional() }).strict(),
+    // `vps` picks one of the account's VPSs by the website's id; older websites have one and ignore it.
+    z.object({ action: z.literal("code"), name: vpsNameSchema.optional() }).strict(),
+    z.object({ action: z.literal("disconnect"), vps: vpsIdSchema.optional() }).strict(),
+    z.object({ action: z.literal("settings"), vps: vpsIdSchema.optional(), useForCloud: z.boolean().optional(), fallback: z.boolean().optional() }).strict(),
+    z.object({ action: z.literal("rename"), vps: vpsIdSchema, name: vpsNameSchema }).strict(),
   ]).parse(await context.req.json()))));
   // Cloud automations (ADR 0212): the website stores and runs them, so they keep running while this Mac is off.
   // A child Cloud thread shares its parent's sandbox, so the website gets the parent and the child's own session.
